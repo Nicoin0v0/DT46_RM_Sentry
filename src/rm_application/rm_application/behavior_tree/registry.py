@@ -86,6 +86,8 @@ class NavigationSwitch(PortsMixin, py_trees.composites.Composite):
         get_task,
         can_start,
         cases,
+        is_hole_in_progress,
+        prepare_new_task,
         **kwargs,
     ):
         super().__init__(
@@ -99,6 +101,16 @@ class NavigationSwitch(PortsMixin, py_trees.composites.Composite):
 
         # 判断旧导航是否已经结束，允许启动新任务
         self.can_start = can_start
+
+        # 查询过洞是否仍占用当前执行流程
+        self.is_hole_in_progress = is_hole_in_progress
+
+        # 新任务开始前，检查旧请求并清理共享状态
+        self.prepare_new_task = prepare_new_task
+
+        # 记录实际执行的任务，新任务或退出后重新进入时复位一次
+        self.active_task = None
+        self.needs_reset = True
 
         # XML 中 cases 的任务顺序，与子节点顺序一一对应
         tasks = [
@@ -120,13 +132,25 @@ class NavigationSwitch(PortsMixin, py_trees.composites.Composite):
         if self.status != status.RUNNING:
             self.initialise()
 
-        # 等待期间也重新读取任务牌，以最新任务为准
-        child = self.task_children.get(self.get_task())
+        # 每轮读取最新选择的任务
+        task = self.get_task()
+
+        # 普通任务变化时，先保持正在执行的过洞分支
+        # 停止任务沿用现有停止处理
+        if (
+            task != NavigationTask.STOP
+            and self.active_task in self.task_children
+            and self.is_hole_in_progress()
+        ):
+            task = self.active_task
+
+        child = self.task_children.get(task)
 
         # 任务改变时，先打断旧分支，触发原有取消逻辑
         if child is not self.current_child:
             if self.current_child is not None:
                 self.current_child.stop(status.INVALID)
+                self.needs_reset = True
 
             self.current_child = None
 
@@ -137,6 +161,24 @@ class NavigationSwitch(PortsMixin, py_trees.composites.Composite):
                 self.status = status.RUNNING
                 yield self
                 return
+
+            # 新任务或退出后重新进入时，复位过洞相关动作
+            if task != self.active_task or self.needs_reset:
+                if child is not None:
+                    if not self.prepare_new_task():
+                        self.status = status.RUNNING
+                        yield self
+                        return
+
+                    for action in child.iterate():
+                        if isinstance(
+                            action,
+                            (PrepareTunnelRoute, GoToHoleEntry, PassHole),
+                        ):
+                            action.reset()
+
+                self.active_task = task
+                self.needs_reset = False
 
             self.current_child = child
 
@@ -158,6 +200,11 @@ class NavigationSwitch(PortsMixin, py_trees.composites.Composite):
             yield visited
 
         yield self
+
+    def terminate(self, new_status):
+        # 整个执行器退出后，下次进入时也需要重新准备任务
+        if new_status == py_trees.common.Status.INVALID:
+            self.needs_reset = True
 
 # 每轮执行所有分支，保留原主树的持续并行规则
 class ContinuousParallel(PortsMixin, py_trees.composites.Composite):
@@ -438,11 +485,13 @@ def create_node_registry(node):
         "ReactiveFallback": ReactiveFallback,
         "ContinuousParallel": ContinuousParallel,
 
-        # 按任务牌切换导航分支，启动前等待旧导航释放
+        # 切换任务前等待旧请求结束，过洞期间保持当前分支
         "NavigationSwitch": partial(
             NavigationSwitch,
             get_task=node.get_navigation_task,
             can_start=node.is_navigation_stopped,
+            is_hole_in_progress=node.is_hole_in_progress,
+            prepare_new_task=node.prepare_new_navigation_task,
         ),
 
         # 直接创建公共库节点，并提供读取比赛阶段的方法

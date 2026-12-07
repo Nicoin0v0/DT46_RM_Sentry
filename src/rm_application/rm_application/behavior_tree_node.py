@@ -338,6 +338,27 @@ class BehaviorTreeNode(Node):
         # 后续洞前导航从共享黑板读取入口侧
         return self.blackboard.hole_entry_side
 
+    def prepare_new_navigation_task(self):
+        # 过洞尚未完成交接时，保留当前任务状态
+        if self.blackboard.hole_in_progress:
+            return False
+
+        interface = self.ros_interface
+
+        # 等旧规划和过洞请求明确结束，再准备下一次任务
+        if (
+            interface.tunnel_plan_pending
+            or interface.tunnel_plan_handle is not None
+            or interface.hole_goal_pending
+            or interface.hole_goal_handle is not None
+        ):
+            return False
+
+        # 新任务重新确定入口和姿态交接状态
+        self.blackboard.hole_entry_side = None
+        self.blackboard.hole_spin_stop_sent = False
+        return True
+
     def start_hole_entry(self, entry_side):
         # 把前往指定侧交接点的请求交给统一通信接口
         return self.ros_interface.start_hole_entry(entry_side)

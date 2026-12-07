@@ -85,7 +85,7 @@ def load_hole_with_stance(node, entry_side, tmp_path):
 
 
 def load_task_route_with_stance(node, task, tmp_path):
-    # 直接取实际导航 XML 中的任务分支，与实际姿态树并行测试。
+    # 只在测试树里把过洞节点接到实际导航分支前面。
     tree_dir = (
         Path(__file__).resolve().parents[1]
         / "rm_application" / "behavior_tree" / "tree"
@@ -98,7 +98,15 @@ def load_task_route_with_stance(node, task, tmp_path):
     ET.SubElement(root, "include", file=str(tree_dir / "stance_tree.xml"))
     tree = ET.SubElement(root, "BehaviorTree", ID="TestRoute")
     parallel = ET.SubElement(tree, "ContinuousParallel", name="路线与姿态")
-    parallel.append(branch)
+    route = ET.SubElement(parallel, "ReactiveSequence", name="测试过洞路线")
+    prepare = (
+        "PrepareOccupyTunnelRoute" if task == "OCCUPY_CENTER"
+        else "PrepareResupplyTunnelRoute"
+    )
+    ET.SubElement(route, prepare, name="准备过洞路径")
+    ET.SubElement(route, "GoToHoleEntry", name="前往交接点")
+    ET.SubElement(route, "PassHole", name="执行过洞")
+    route.append(branch)
     ET.SubElement(parallel, "SubTree", ID="StanceControl")
     xml_path = tmp_path / "test_route.xml"
     ET.ElementTree(root).write(xml_path, encoding="utf-8")

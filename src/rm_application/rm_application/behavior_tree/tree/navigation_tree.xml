@@ -34,35 +34,21 @@
                 name="执行当前导航任务"
                 cases="RESUPPLY,CHASE,OCCUPY_CENTER,PATROL">
 
-                <!-- 先完成过洞，再执行原来的回血导航 -->
-                <ReactiveSequence name="过洞后回血">
-                    <PrepareResupplyTunnelRoute name="准备回血过洞路径" />
-                    <GoToHoleEntry name="前往回血路线入口" />
-                    <PassHole name="执行回血途中过洞" />
-
-                    <!-- 出洞后的回血导航保留原来的恢复流程 -->
-                    <ResupplyRecovery name="回血恢复控制">
-                        <GoResupply name="执行前往补给区" />
-                        <SelectResupplyAlternativeGoal name="准备回血备用点" />
-                    </ResupplyRecovery>
-                </ReactiveSequence>
+                <!-- 回血失败后直接换点，每组达到配置次数后等待 -->
+                <ResupplyRecovery name="回血恢复控制">
+                    <GoResupply name="执行前往补给区" />
+                    <SelectResupplyAlternativeGoal name="准备回血备用点" />
+                </ResupplyRecovery>
                 <!-- 追击失败后按配置等待重试 -->
                 <ChaseRecovery name="追击恢复控制">
                     <ChaseEnemy name="执行追击" />
                     <WaitBeforeChaseRetry name="追击失败后等待" />
                 </ChaseRecovery>
-                <!-- 先完成过洞，再执行原来的占点导航 -->
-                <ReactiveSequence name="过洞后占点">
-                    <PrepareOccupyTunnelRoute name="准备占点过洞路径" />
-                    <GoToHoleEntry name="前往占点路线入口" />
-                    <PassHole name="执行占点途中过洞" />
-
-                    <!-- 出洞后的占点导航保留原来的恢复流程 -->
-                    <OccupyRecovery name="占点恢复控制">
-                        <OccupyZone name="执行中央占点" />
-                        <SelectOccupyAlternativeGoal name="准备占点备用点" />
-                    </OccupyRecovery>
-                </ReactiveSequence>
+                <!-- 占点失败后直接换点，每组达到配置次数后等待 -->
+                <OccupyRecovery name="占点恢复控制">
+                    <OccupyZone name="执行中央占点" />
+                    <SelectOccupyAlternativeGoal name="准备占点备用点" />
+                </OccupyRecovery>
                 <!-- 巡逻失败后等待，再准备远离失败坐标的备用点 -->
                 <PatrolRecovery name="巡逻恢复控制">
                     <PatrolZone name="执行区域巡逻" />
@@ -78,7 +64,7 @@
 
     </BehaviorTree>
 
-    <!-- 保留固定入口侧子树供单独测试，主导航使用黑板选择入口 -->
+    <!-- 固定入口侧的过洞子树供单独测试 -->
     <!-- 姿态控制由主树并行执行 -->
     <BehaviorTree ID="HoleFromA">
         <ReactiveSequence name="从A侧过洞">

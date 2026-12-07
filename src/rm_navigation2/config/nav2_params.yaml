@@ -415,6 +415,16 @@ global_costmap:
       track_unknown_space: false  # 是否跟踪未知空间，启用时代价地图会填充未知空间
       plugins: ["static_layer", "obstacle_layer", "voxel_layer", "inflation_layer"]  # 使用的插件列表，包含静态层、障碍物层、体素层和膨胀层
 
+      # 启用代价地图过滤器
+      filters: ["keepout_filter"]
+
+      # 根据 Mask 设置禁行区域
+      keepout_filter:
+        plugin: "nav2_costmap_2d::KeepoutFilter"
+        enabled: True
+        filter_info_topic: /keepout_costmap_filter_info
+        transform_tolerance: 0.1
+
       # ObstacleLayer插件，用于检测并标记障碍物
       obstacle_layer:
         plugin: "nav2_costmap_2d::ObstacleLayer"  # 使用的插件类型

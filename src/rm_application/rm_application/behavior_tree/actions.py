@@ -102,7 +102,7 @@ class PrepareTunnelRoute(BehaviourWithPorts):
     def update(self):
         status = py_trees.common.Status
 
-        # 本次动作结束后保留结果，新路线任务的复位后续统一管理
+        # 本次动作结束后保留结果，新任务开始前由调用方执行 reset
         if self.finished_status is not None:
             return self.finished_status
 
@@ -134,6 +134,12 @@ class PrepareTunnelRoute(BehaviourWithPorts):
         self.set_hole_entry_side(entry_side)
         self.finished_status = status.SUCCESS
         return self.finished_status
+
+    def reset(self):
+        # 旧请求结束后，由新任务重新准备路径规划
+        self.stop(py_trees.common.Status.INVALID)
+        self.started = False
+        self.finished_status = None
 
 
 # 前往本次入洞侧的交接点
@@ -209,7 +215,7 @@ class GoToHoleEntry(BehaviourWithPorts):
 
     def terminate(self, new_status):
         # 只取消尚未结束的洞前导航，不取消已经启动的过洞模块
-        # 终态与 PassHole 一样保留，新路线任务的复位后续统一管理
+        # 终态与 PassHole 一样保留，新任务开始前由调用方执行 reset
         if new_status == py_trees.common.Status.INVALID:
             if (
                 self.started
@@ -218,6 +224,13 @@ class GoToHoleEntry(BehaviourWithPorts):
             ):
                 self.stop_hole_entry()
                 self.started = False
+
+    def reset(self):
+        # 旧请求结束后，由新任务重新执行洞前导航
+        self.stop(py_trees.common.Status.INVALID)
+        self.started = False
+        self.arrived = False
+        self.finished_status = None
 
 
 # 执行一次完整过洞，正常阶段由过洞模块内部推进
@@ -258,7 +271,7 @@ class PassHole(BehaviourWithPorts):
         status = py_trees.common.Status
 
         # 本次调用结束后保留结果，不因重复执行再次过洞
-        # 新路线任务的复位由后续路线执行逻辑统一管理
+        # 新任务开始前由调用方执行 reset
         if self.finished_status is not None:
             return self.finished_status
 
@@ -288,11 +301,20 @@ class PassHole(BehaviourWithPorts):
             # 穿越完成并允许交接后，恢复正常姿态
             self.finish_hole_pass()
             self.finished_status = status.SUCCESS
+            # 下一轮先由任务切换节点检查最新任务
+            return status.RUNNING
         else:
             # 失败时保留过洞姿态，后续再接恢复流程
             self.finished_status = status.FAILURE
 
         return self.finished_status
+
+    def reset(self):
+        # 完成交接后，由新任务重新准备姿态和过洞调用
+        self.stop(py_trees.common.Status.INVALID)
+        self.prepared = False
+        self.started = False
+        self.finished_status = None
 
 
 # 前往并守住控制区

@@ -190,6 +190,10 @@ def test_action_retains_outcome_without_restarting_or_canceling(succeeded):
     ))
     expected = status.SUCCESS if succeeded else status.FAILURE
     action.tick_once()
+    if succeeded:
+        # 成功交接当轮先等待，下一轮由任务切换节点决定去向
+        assert action.status == status.RUNNING
+        action.tick_once()
     assert action.status == expected
     action.stop(status.INVALID)
     action.tick_once()
@@ -281,13 +285,14 @@ def test_stance_closes_before_passage_and_resumes_after_success(initially_spinni
     # 正常成功清除标记，由原姿态分支重新开启
     node.ros_interface.get_hole_result.return_value = NavigationResult.SUCCEEDED
     action.tick_once()
-    assert action.status == py_trees.common.Status.SUCCESS
+    assert action.status == py_trees.common.Status.RUNNING
     assert not node.blackboard.hole_in_progress
     assert not node.blackboard.hole_spin_stop_sent
     assert events[-1] == "hole_start"
     stance.tick_once()
     assert events[-1] == "spin_on"
     action.tick_once()
+    assert action.status == py_trees.common.Status.SUCCESS
     stance.tick_once()
     assert events.count("hole_start") == 1
     assert events.count("spin_on") == 1

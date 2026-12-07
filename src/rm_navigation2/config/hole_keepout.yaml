@@ -1,0 +1,20 @@
+# 地图坐标系中的禁行矩形，单位为米
+x_min: -0.60
+x_max: 0.30
+y_min: 1.00
+y_max: 2.15
+
+# 读取 Mask 图片，并发布禁行区地图
+keepout_filter_mask_server:
+  ros__parameters:
+    topic_name: /keepout_filter_mask
+    frame_id: map
+
+# 告诉过滤器这张地图用于禁行区
+keepout_costmap_filter_info_server:
+  ros__parameters:
+    type: 0
+    filter_info_topic: /keepout_costmap_filter_info
+    mask_topic: /keepout_filter_mask
+    base: 0.0
+    multiplier: 1.0
